@@ -1,0 +1,55 @@
+Bootstrap: docker
+From: debian:bookworm-slim
+
+%post
+    export DEBIAN_FRONTEND=noninteractive
+    
+    # Installation des dépendances
+    apt update && apt install -y --no-install-recommends \
+        curl wget gpg git openssh-client ca-certificates \
+        apt-transport-https zenity dbus-x11 libcanberra-gtk3-module \
+        libnss3 libatk1.0-0 libatk-bridge2.0-0 libcups2 libdrm2 libgtk-3-0 libgbm1 \
+        libasound2 libxshmfence1 libx11-xcb1 libxkbfile1 libsecret-1-0 libxss1 \
+        libgl1 libglx-mesa0 libegl1 libgl1-mesa-dri xdg-utils libpci3 \
+        libglib2.0-bin shared-mime-info xdg-user-dirs
+
+    # Dépôt Antigravity
+    curl -fsSL https://us-central1-apt.pkg.dev/doc/repo-signing-key.gpg | \
+        gpg --dearmor --yes -o /usr/share/keyrings/antigravity.gpg
+    
+    echo "deb [signed-by=/usr/share/keyrings/antigravity.gpg] https://us-central1-apt.pkg.dev/projects/antigravity-auto-updater-dev/ antigravity-debian main" > /etc/apt/sources.list.d/antigravity.list
+    
+    # Installation
+    apt update && apt install -y antigravity
+    apt-get clean && rm -rf /var/lib/apt/lists/*
+
+    # --- CORRECTIF LIEN : Création du fichier .desktop manquant ---
+    mkdir -p /usr/share/applications
+    cat > /usr/share/applications/userapp-browser-shim.desktop <<EOF
+[Desktop Entry]
+Type=Application
+Name=Browser Shim
+Exec=/usr/bin/xdg-open %u
+NoDisplay=true
+MimeType=x-scheme-handler/http;x-scheme-handler/https;
+EOF
+    chmod +x /usr/share/applications/userapp-browser-shim.desktop
+    # -------------------------------------------------------------
+
+%environment
+    export LC_ALL=C.UTF-8
+    export LANG=C.UTF-8
+    export NO_AT_BRIDGE=1
+    export ELECTRON_DISABLE_GWP_ASAN=1 
+    export XDG_DATA_DIRS=/usr/local/share:/usr/share
+
+%runscript
+    # Configuration des associations MIME au lancement
+    if [ ! -f ~/.local/share/applications/mimeapps.list ]; then
+        mkdir -p ~/.local/share/applications
+        echo '[Default Applications]' > ~/.local/share/applications/mimeapps.list
+        echo 'x-scheme-handler/http=userapp-browser-shim.desktop' >> ~/.local/share/applications/mimeapps.list
+        echo 'x-scheme-handler/https=userapp-browser-shim.desktop' >> ~/.local/share/applications/mimeapps.list
+    fi
+
+    exec /usr/bin/antigravity --no-sandbox --disable-dev-shm-usage --in-process-gpu "$@"
